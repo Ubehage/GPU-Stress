@@ -1,12 +1,9 @@
-# GPU-Stress (0.6.0, working preview)
+# GPU-Stress (1.0.0)
 
 A small, **100% portable** tool for Windows that puts your graphics card under load, so you can test how
 your PC behaves when the GPU works hard: temperatures, fan noise, power, stability.  
 GPU-Stress has a **3D load** and a **2D load** that you can turn up step by step, and a short self-running
 **demo** that ends with a score.
-
-> **Working preview.** Everything described here works and has been tested, but GPU-Stress is still being
-> built towards version 1.0.0.
 
 ---
 
@@ -57,8 +54,6 @@ GPU-Stress has a **3D load** and a **2D load** that you can turn up step by step
 - **Four demo levels:** **Light** shows how many frames per second your card can put out at all;
   **Medium** and **Heavy** add work step by step; **Extreme** is meant to be too much for any card (more
   shader work per pixel, dozens of extra lit objects, millions of particles).
-- **The icon shows when a test runs:** the graphics card turns into a card on fire, in the title bar and on
-  the taskbar, until the test ends.
 - **Live figures:** frames per second (now, average, lowest, highest), frame time, elapsed time and a frame
   time graph. After each run the result is shown in the main window.
 - **Safe ramp-up:** a load starts small and grows step by step. If a single frame ever takes longer than
@@ -94,7 +89,7 @@ Keys during a run: **Esc** stops, **F11** switches between window and full scree
   wrong. Make sure the PC is well cooled.
 - The Max preset is meant to be too heavy for most cards. GPU-Stress then lowers the load by itself and
   shows by how much ("Work 25%").
-- On this preview's test PC (GeForce GTX 1060 3GB), the Heavy preset of the 3D load kept the card at
+- On the test PC (GeForce GTX 1060 3GB), the Heavy preset of the 3D load kept the card at
   95-98% load for 10 minutes at a steady 78-79 C. At 1280x720 the demo scored about 254,000 (Light),
   164,000 (Medium), 34,000 (Heavy) and 6,700 (Extreme); Extreme kept the card at 86-100% load and drew up
   to 118 W. Two runs of the same level scored within about 1% of each other.
@@ -103,6 +98,11 @@ Keys during a run: **Esc** stops, **F11** switches between window and full scree
 ---
 
 ## Recent changes
+
+(1.0.0):
+- First release.
+- The taskbar icon now also changes while the demo runs (it could keep the idle icon while the demo was
+  being prepared).
 
 (0.6.0, working preview):
 - The demo has four levels, from Light (how fast can the card go) to Extreme (fry the GPU), each with its

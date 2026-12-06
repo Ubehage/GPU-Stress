@@ -706,6 +706,11 @@ Private Sub ShowRunningIcon(ByVal IsRunning As Boolean)
   SetWindowIcons Me.hWnd, Me.Icon.Handle
 End Sub
 
+'Called by frmRender when its scene is ready: sends the running icon again (see frmRender.tmrStart_Timer).
+Friend Sub RefreshRunningIcon()
+  SetWindowIcons Me.hWnd, Me.Icon.Handle
+End Sub
+
 'Called by frmRender when its window closes, with a line about the run.
 Friend Sub RenderEnded(ResultText As String)
   ShowRunningIcon False

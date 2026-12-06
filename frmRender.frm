@@ -171,11 +171,16 @@ End Sub
 Private Sub tmrStart_Timer()
   tmrStart.Enabled = False
   If Settings.FullScreen = True Then SetFullScreen True
+  DoEvents  'Let the taskbar fetch the new icons before the scene is built (the demo's takes a while).
   If InitScene() = False Then
     MsgBox "OpenGL could not be started on this window.", vbOKOnly Or vbExclamation, GetApplicationName
     Unload Me
     Exit Sub
   End If
+  'Once more now that the window answers again: while the demo was being built, the taskbar's request for
+  'the icon could time out, and it then kept the old one (owner, 2026-12-06).
+  SetWindowIcons Me.hWnd, Me.Icon.Handle
+  If MainFormClosing = False Then frmMain.RefreshRunningIcon
   RunLoop
 End Sub
 
