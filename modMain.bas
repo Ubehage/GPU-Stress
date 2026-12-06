@@ -52,6 +52,7 @@ Global Const SETTINGS_VALUE As String = "Value"  'Followed by the value's index:
 Global Const SETTINGS_MODE As String = "Test"
 Global Const SETTINGS_GDI As String = "DrawWithGDI"
 Global Const SETTINGS_DEMORES As String = "DemoResolution"
+Global Const SETTINGS_DEMOLEVEL As String = "DemoLevel"
 Global Const SETTINGS_LASTSCORE As String = "LastDemoScore"
 Global Const SETTINGS_LASTRESULT As String = "LastResult"
 Global Const SETTINGS_LASTAVGFPS As String = "LastAvgFps"
@@ -101,6 +102,7 @@ Public Type LOAD_SETTINGS
   Sprites As Long     'Per frame (2D).
   SpriteSize As Long  'Pixels (2D); each sprite is 0.5 to 1.5 times this.
   UseGDI As Boolean   'The 2D load drawn by the CPU with GDI instead of OpenGL.
+  DemoLevel As Long   'Demo: 0 Light .. 3 Extreme.
   FullScreen As Boolean
 End Type
 

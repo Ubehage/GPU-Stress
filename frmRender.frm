@@ -9,6 +9,7 @@ Begin VB.Form frmRender
    ClientTop       =   300
    ClientWidth     =   12000
    ClipControls    =   0   'False
+   Icon            =   "frmRender.frx":0000
    KeyPreview      =   -1  'True
    LinkTopic       =   "Form1"
    MaxButton       =   0   'False
@@ -127,7 +128,7 @@ Friend Sub StartRender(NewSettings As LOAD_SETTINGS)
   ResultText = "Last run: OpenGL could not be started."
   If Settings.Mode = tmDemo Then
     Me.Caption = GetApplicationName & " - Demo"
-    DemoRes = Settings.Width & "x" & Settings.Height
+    DemoRes = DemoLevelName(Settings.DemoLevel) & " " & Settings.Width & "x" & Settings.Height
   ElseIf Settings.Mode = tm3D Then
     Me.Caption = GetApplicationName & " - 3D load"
   ElseIf Settings.UseGDI = True Then
@@ -137,6 +138,7 @@ Friend Sub StartRender(NewSettings As LOAD_SETTINGS)
   End If
   PlaceWindow
   Me.Show
+  SetWindowIcons Me.hWnd, Me.Icon.Handle
   tmrStart.Enabled = True
 End Sub
 
@@ -197,6 +199,7 @@ Private Function InitScene() As Boolean
   If Settings.Mode = tmDemo Then
     Call GLCreateBigFont(36)
     ShowPreparing
+    DemoSetLevel Settings.DemoLevel
     DemoInit
   ElseIf Settings.Mode = tm2D Then
     HasSpriteShader = Load2DInitGL(Settings.Sprites)

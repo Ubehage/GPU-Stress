@@ -16,6 +16,7 @@ Option Explicit
 'clock, not the frame count, so every run shows the same pictures at the same times.
 
 Global Const DEMO_SCENES As Long = 3
+Global Const DEMO_LEVELS As Long = 4
 Private Const TITLE_SECONDS As Double = 5
 Private Const SCENE_SECONDS As Double = 22
 Private Const END_SECONDS As Double = 12
@@ -39,6 +40,7 @@ Private Const DOT_TEX As Long = 64
 
 Private Const STORM_VERTEX_SHADER As String = _
   "uniform float uTime;" & vbLf & _
+  "uniform float uSize;" & vbLf & _
   "varying vec2 vUV;" & vbLf & _
   "varying vec4 vColor;" & vbLf & _
   "void main() {" & vbLf & _
@@ -47,7 +49,7 @@ Private Const STORM_VERTEX_SHADER As String = _
   "  float r = gl_Vertex.w * funnel * (0.85 + (0.15 * sin((uTime * 1.3) + (gl_Vertex.z * 5.0))));" & vbLf & _
   "  float a = gl_Vertex.z + ((uTime * gl_Normal.y * 2.0) / (0.6 + (r * 0.08)));" & vbLf & _
   "  vec4 c = gl_ModelViewMatrix * vec4(cos(a) * r, y, sin(a) * r, 1.0);" & vbLf & _
-  "  c.xy += gl_Vertex.xy * gl_Normal.z;" & vbLf & _
+  "  c.xy += gl_Vertex.xy * gl_Normal.z * uSize;" & vbLf & _
   "  gl_Position = gl_ProjectionMatrix * c;" & vbLf & _
   "  vUV = gl_Vertex.xy + vec2(0.5);" & vbLf & _
   "  vColor = gl_Color;" & vbLf & _
@@ -76,27 +78,35 @@ Private Const LIT_VERTEX_SHADER As String = _
   "  vWorld = gl_Vertex.xz;" & vbLf & _
   "  gl_Position = ftransform();" & vbLf & _
   "}"
+'In two parts: VB allows only 24 line continuations in one statement.
 Private Const VALLEY_FRAGMENT_SHADER As String = _
   "varying vec3 vPos;" & vbLf & _
   "varying vec3 vNormal;" & vbLf & _
   "varying vec4 vColor;" & vbLf & _
   "varying vec2 vWorld;" & vbLf & _
   "uniform vec4 uSun;" & vbLf & _
+  "uniform int uOctaves;" & vbLf & _
+  "uniform int uLoops;" & vbLf & _
   "float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }" & vbLf & _
   "float noise(vec2 p) {" & vbLf & _
   "  vec2 i = floor(p);" & vbLf & _
   "  vec2 f = fract(p);" & vbLf & _
   "  f = f * f * (3.0 - (2.0 * f));" & vbLf & _
   "  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);" & vbLf & _
-  "}" & vbLf & _
+  "}"
+Private Const VALLEY_FRAGMENT_SHADER_MAIN As String = _
   "void main() {" & vbLf & _
   "  vec3 n = normalize(vNormal);" & vbLf & _
   "  vec3 l = normalize(uSun.xyz);" & vbLf & _
   "  float d = 0.0;" & vbLf & _
   "  float a = 0.5;" & vbLf & _
   "  vec2 p = vWorld * 0.35;" & vbLf & _
-  "  for (int i = 0; i < 5; i++) { d += noise(p) * a; p *= 2.03; a *= 0.5; }" & vbLf & _
+  "  for (int i = 0; i < uOctaves; i++) { d += noise(p) * a; p *= 2.03; a *= 0.5; }" & vbLf & _
   "  vec3 c = vColor.rgb * (0.3 + (0.85 * max(dot(n, l), 0.0))) * (0.7 + (0.6 * d));" & vbLf & _
+  "  vec2 q = vWorld * 0.05;" & vbLf & _
+  "  float e = 0.0;" & vbLf & _
+  "  for (int k = 0; k < uLoops; k++) { q = vec2((q.x * 0.999) + sin(q.y), (q.y * 0.999) + cos(q.x)); e += q.x * 0.001; }" & vbLf & _
+  "  c *= 1.0 + (0.04 * sin(e));" & vbLf & _
   "  float f = clamp((length(vPos) - 70.0) / 230.0, 0.0, 1.0);" & vbLf & _
   "  gl_FragColor = vec4(mix(c, vec3(0.1255), f), 1.0);" & vbLf & _
   "}"
@@ -127,6 +137,9 @@ Dim NoiseTab(NOISE_N - 1, NOISE_N - 1) As Single
 Dim DotTexture As Long
 Dim ValleyProgram As Long          '0 = fixed pipeline.
 Dim ValleyLocSun As Long
+Dim ValleyLocOctaves As Long
+Dim ValleyLocLoops As Long
+Dim StormLocSize As Long
 Dim StormProgram As Long
 Dim StormLocTime As Long
 Dim StormBuffer As Long
@@ -142,6 +155,12 @@ Dim StormUV() As Single
 Dim StormCol() As Single
 
 Dim SceneFrames(DEMO_SCENES - 1) As Long
+Dim LevelNow As Long               '0 Light .. 3 Extreme (DemoSetLevel).
+Dim ToriCount As Long              'The level's extra tori in the hall, and where they are.
+Dim ToriX() As Single
+Dim ToriY() As Single
+Dim ToriZ() As Single
+Dim ToriSpin() As Single
 Dim LastStage As Demo_Stage
 Dim Built As Boolean
 
@@ -209,6 +228,64 @@ Public Function DemoScore() As Long
   DemoScore = CLng(100# * (p ^ (1# / DEMO_SCENES)))
 End Function
 
+'--- Levels ---
+'Light shows how many frames the card can put out at all; Extreme is meant to be too much for any card.
+'Each level makes all three scenes heavier: the landscape's per-pixel work, extra lit tori in the hall,
+'and more and larger particles in the storm (the same particles drawn again at other times).
+
+Public Sub DemoSetLevel(ByVal Level As Long)
+  Dim k As Long, a As Double
+  If (Level < 0) Or (Level >= DEMO_LEVELS) Then Level = 1
+  LevelNow = Level
+  ClearFPU
+  ToriCount = Choose((Level + 1), 0, 8, 32, 96)
+  If ToriCount > 0 Then
+    ReDim ToriX(ToriCount - 1): ReDim ToriY(ToriCount - 1): ReDim ToriZ(ToriCount - 1): ReDim ToriSpin(ToriCount - 1)
+    For k = 0 To (ToriCount - 1)
+      a = ((k / ToriCount) * 2# * PI)
+      ToriX(k) = CSng(Cos(a) * (11# + (3# * Sin(k * 1.7))))
+      ToriZ(k) = CSng(Sin(a) * (11# + (3# * Sin(k * 1.7))))
+      ToriY(k) = CSng(1.8 + ((k Mod 5) * 2.2))
+      ToriSpin(k) = CSng(0.6 + ((k Mod 4) * 0.35))
+    Next
+  End If
+End Sub
+
+Public Function DemoLevelName(ByVal Level As Long) As String
+  Select Case Level
+    Case 0: DemoLevelName = "Light"
+    Case 2: DemoLevelName = "Heavy"
+    Case 3: DemoLevelName = "Extreme"
+    Case Else: DemoLevelName = "Medium"
+  End Select
+End Function
+
+Private Function LevelOctaves() As Long
+  LevelOctaves = Choose((LevelNow + 1), 2, 5, 8, 12)
+End Function
+
+Private Function LevelLoops() As Long
+  LevelLoops = Choose((LevelNow + 1), 0, 0, 300, 2000)
+End Function
+
+Private Function LevelStormPasses() As Long
+  LevelStormPasses = Choose((LevelNow + 1), 1, 1, 4, 16)
+End Function
+
+Private Function LevelStormCount() As Long
+  LevelStormCount = Choose((LevelNow + 1), 100000, STORM_GPU, STORM_GPU, STORM_GPU)
+  If LevelStormCount > StormCount Then LevelStormCount = StormCount
+End Function
+
+Private Function LevelStormSize() As Single
+  LevelStormSize = Choose((LevelNow + 1), 0.8!, 1!, 1.6!, 2.5!)
+End Function
+
+'Passes of glowing dust (the storm's particles, smaller) circling the torus in the hall.
+Private Function LevelHallDust() As Long
+  LevelHallDust = Choose((LevelNow + 1), 0, 0, 2, 8)
+End Function
+
 '--- Building ---
 
 'Makes every mesh, the texture and the particles. Takes a few seconds the first time (VB computes the
@@ -236,9 +313,16 @@ Public Sub DemoInit()
   ClearFPU
   If GLHasShaders() = True Then
     StormProgram = GLCompileProgram(STORM_VERTEX_SHADER, STORM_FRAGMENT_SHADER)
-    If StormProgram <> 0 Then StormLocTime = GLUniformLocation(StormProgram, "uTime")
-    ValleyProgram = GLCompileProgram(LIT_VERTEX_SHADER, VALLEY_FRAGMENT_SHADER)
-    If ValleyProgram <> 0 Then ValleyLocSun = GLUniformLocation(ValleyProgram, "uSun")
+    If StormProgram <> 0 Then
+      StormLocTime = GLUniformLocation(StormProgram, "uTime")
+      StormLocSize = GLUniformLocation(StormProgram, "uSize")
+    End If
+    ValleyProgram = GLCompileProgram(LIT_VERTEX_SHADER, VALLEY_FRAGMENT_SHADER & VALLEY_FRAGMENT_SHADER_MAIN)
+    If ValleyProgram <> 0 Then
+      ValleyLocSun = GLUniformLocation(ValleyProgram, "uSun")
+      ValleyLocOctaves = GLUniformLocation(ValleyProgram, "uOctaves")
+      ValleyLocLoops = GLUniformLocation(ValleyProgram, "uLoops")
+    End If
   End If
   ClearFPU
   BuildStorm
@@ -297,7 +381,8 @@ Private Sub FreeMesh(m As DEMO_MESH)
 End Sub
 
 'Lit triangles; with OwnColors the vertex colors, otherwise the color set before (glColor4f).
-Private Sub DrawMesh(m As DEMO_MESH, ByVal OwnColors As Boolean)
+Private Sub DrawMesh(m As DEMO_MESH, ByVal OwnColors As Boolean, Optional ByVal Strips As Long = 1)
+  Dim s As Long, chunk As Long, n As Long
   If m.Vertices = 0 Then Exit Sub
   Call glEnableClientState(GL_VERTEX_ARRAY)
   Call glEnableClientState(GL_NORMAL_ARRAY)
@@ -312,7 +397,16 @@ Private Sub DrawMesh(m As DEMO_MESH, ByVal OwnColors As Boolean)
     Call glNormalPointer(GL_FLOAT, VERTEX_BYTES, m.Data(3))
     If OwnColors = True Then Call glColorPointer(3, GL_FLOAT, VERTEX_BYTES, m.Data(6))
   End If
-  Call glDrawArrays(GL_TRIANGLES, 0, m.Vertices)
+  If Strips <= 1 Then
+    Call glDrawArrays(GL_TRIANGLES, 0, m.Vertices)
+  Else
+    'In parts: each part is a draw call of its own, so no single one runs long (TDR).
+    chunk = (((m.Vertices \ 3) \ Strips) * 3)
+    For s = 0 To (Strips - 1)
+      If s = (Strips - 1) Then n = (m.Vertices - (s * chunk)) Else n = chunk
+      Call glDrawArrays(GL_TRIANGLES, (s * chunk), n)
+    Next
+  End If
   If m.Buffer <> 0 Then GLBindBuffer 0
   If OwnColors = True Then Call glDisableClientState(GL_COLOR_ARRAY)
   Call glDisableClientState(GL_NORMAL_ARRAY)
@@ -832,7 +926,7 @@ Private Sub DrawEndCard(ByVal viewW As Long, ByVal viewH As Long, Resolution As 
   s = Format$(score, "#,##0")
   Call glClear(GL_COLOR_BUFFER_BIT Or GL_DEPTH_BUFFER_BIT)
   Begin2D viewW, viewH
-  CenterText viewW, (cy - 40!), "Score at " & Resolution, False, COLOR_TEXT
+  CenterText viewW, (cy - 40!), "Score  -  " & Resolution, False, COLOR_TEXT
   CenterText viewW, cy, s, True, COLOR_GREEN
   DrawQuad2D CSng((viewW \ 2) - 160), (cy + 14!), CSng((viewW \ 2) + 160), (cy + 17!), COLOR_GREEN, 1!
   For i = 0 To (DEMO_SCENES - 1)
@@ -891,8 +985,10 @@ Private Sub DrawValley(ByVal sTime As Double, ByVal Aspect As Double)
   If ValleyProgram <> 0 Then
     GLUseProgram ValleyProgram
     GLUniformVec4 ValleyLocSun, sunX, sunY, sunZ, 0!
+    GLUniformInt ValleyLocOctaves, LevelOctaves()
+    GLUniformInt ValleyLocLoops, LevelLoops()
   End If
-  DrawMesh Terrain, True
+  DrawMesh Terrain, True, 8
   If ValleyProgram <> 0 Then GLUseProgram 0
   Call glDisable(GL_FOG)
   Call glDisable(GL_LIGHTING)
@@ -911,7 +1007,7 @@ End Function
 
 Private Sub DrawHall(ByVal sTime As Double, ByVal Aspect As Double)
   Dim i As Long, a As Double, lx(HALL_LIGHTS - 1) As Single, ly(HALL_LIGHTS - 1) As Single, lz(HALL_LIGHTS - 1) As Single
-  Dim phi As Double, rad As Double, ch As Double, spinDeg As Single, ambient(3) As Single
+  Dim phi As Double, rad As Double, ch As Double, spinDeg As Single, ambient(3) As Single, dustTm As Single
   ClearFPU
   'All math first.
   For i = 0 To (HALL_LIGHTS - 1)
@@ -925,6 +1021,7 @@ Private Sub DrawHall(ByVal sTime As Double, ByVal Aspect As Double)
   ch = (7# + (3# * Sin(sTime * 0.5)))
   LookAt (rad * Sin(phi)), ch, (rad * Cos(phi)), 0#, 4#, 0#
   spinDeg = CSng(sTime * 35#)
+  dustTm = CSng(sTime)
   ambient(0) = 0.06!: ambient(1) = 0.06!: ambient(2) = 0.06!: ambient(3) = 1!
   Call glClear(GL_COLOR_BUFFER_BIT Or GL_DEPTH_BUFFER_BIT)
   ApplyCamera Aspect, 0.5, 200#
@@ -959,6 +1056,16 @@ Private Sub DrawHall(ByVal sTime As Double, ByVal Aspect As Double)
   Call glDisable(GL_LIGHTING)
   ClearFPU
   DrawLightOrbs lx, ly, lz
+  If (StormProgram <> 0) And (LevelHallDust() > 0) Then
+    'Seen through the columns: depth tested, but not written.
+    Call glDepthMask(0)
+    Call glPushMatrix
+    Call glTranslatef(0!, 6.5!, 0!)
+    Call glScalef(0.55!, 0.3!, 0.55!)
+    DrawShaderParticles dustTm, LevelHallDust(), LevelStormCount(), 0.6!
+    Call glPopMatrix
+    Call glDepthMask(1)
+  End If
   ambient(0) = 0.25!: ambient(1) = 0.25!: ambient(2) = 0.25!
   Call glLightModelfv(GL_LIGHT_MODEL_AMBIENT, ambient(0))
 End Sub
@@ -982,6 +1089,7 @@ Private Sub PlaceHallLights(lx() As Single, ly() As Single, lz() As Single)
 End Sub
 
 Private Sub DrawHallObjects(ByVal spinDeg As Single)
+  Dim k As Long
   DrawMesh HallWalls, True
   DrawMesh HallColumns, True
   Call glPushMatrix
@@ -989,6 +1097,15 @@ Private Sub DrawHallObjects(ByVal spinDeg As Single)
   Call glRotatef(spinDeg, 0.3!, 1!, 0.2!)
   DrawMesh HallTorus, True
   Call glPopMatrix
+  'The level's extra tori around the hall (positions made by DemoSetLevel).
+  For k = 0 To (ToriCount - 1)
+    Call glPushMatrix
+    Call glTranslatef(ToriX(k), ToriY(k), ToriZ(k))
+    Call glRotatef((spinDeg * ToriSpin(k)), 0.2!, 1!, 0.4!)
+    Call glScalef(0.32!, 0.32!, 0.32!)
+    DrawMesh HallTorus, True
+    Call glPopMatrix
+  Next
 End Sub
 
 'Glowing dots where the lights are, facing the camera, added to what is behind them.
@@ -1054,38 +1171,49 @@ Private Sub DrawStorm(ByVal sTime As Double, ByVal Aspect As Double)
   Call glDisable(GL_LIGHTING)
   Call glDisable(GL_DEPTH_TEST)
   If StormProgram <> 0 Then
-    Call glDisable(GL_CULL_FACE)
-    Call glEnable(GL_BLEND)
-    Call glBlendFunc(GL_SRC_ALPHA, GL_ONE)
-    Call glEnable(GL_TEXTURE_2D)
-    Call glBindTexture(GL_TEXTURE_2D, DotTexture)
-    GLUseProgram StormProgram
-    GLUniformFloat StormLocTime, tm
-    Call glEnableClientState(GL_VERTEX_ARRAY)
-    Call glEnableClientState(GL_NORMAL_ARRAY)
-    Call glEnableClientState(GL_COLOR_ARRAY)
-    If StormBuffer <> 0 Then
-      GLBindBuffer StormBuffer
-      Call glVertexPointerAt(4, GL_FLOAT, STORM_BYTES, 0)
-      Call glNormalPointerAt(GL_FLOAT, STORM_BYTES, 16)
-      Call glColorPointerAt(4, GL_FLOAT, STORM_BYTES, 28)
-    Else
-      Call glVertexPointer(4, GL_FLOAT, STORM_BYTES, StormData(0))
-      Call glNormalPointer(GL_FLOAT, STORM_BYTES, StormData(4))
-      Call glColorPointer(4, GL_FLOAT, STORM_BYTES, StormData(7))
-    End If
-    Call glDrawArrays(GL_QUADS, 0, (StormCount * 4))
-    If StormBuffer <> 0 Then GLBindBuffer 0
-    Call glDisableClientState(GL_COLOR_ARRAY)
-    Call glDisableClientState(GL_NORMAL_ARRAY)
-    Call glDisableClientState(GL_VERTEX_ARRAY)
-    GLUseProgram 0
-    Call glBindTexture(GL_TEXTURE_2D, 0)
-    Call glDisable(GL_TEXTURE_2D)
-    Call glDisable(GL_BLEND)
-    Call glEnable(GL_CULL_FACE)
+    DrawShaderParticles tm, LevelStormPasses(), LevelStormCount(), LevelStormSize()
   Else
     DrawBillboards StormCount, StormPos, StormUV, StormCol
   End If
   Call glEnable(GL_DEPTH_TEST)
+End Sub
+
+'The shader particles (StormProgram): Passes times the first Count particles, each pass at another time so
+'they land elsewhere, Size times their own size. Additive; the caller sets depth testing.
+Private Sub DrawShaderParticles(ByVal tm As Single, ByVal Passes As Long, ByVal Count As Long, ByVal Size As Single)
+  Dim pass As Long
+  Call glDisable(GL_CULL_FACE)
+  Call glEnable(GL_BLEND)
+  Call glBlendFunc(GL_SRC_ALPHA, GL_ONE)
+  Call glEnable(GL_TEXTURE_2D)
+  Call glBindTexture(GL_TEXTURE_2D, DotTexture)
+  GLUseProgram StormProgram
+  GLUniformFloat StormLocSize, Size
+  Call glEnableClientState(GL_VERTEX_ARRAY)
+  Call glEnableClientState(GL_NORMAL_ARRAY)
+  Call glEnableClientState(GL_COLOR_ARRAY)
+  If StormBuffer <> 0 Then
+    GLBindBuffer StormBuffer
+    Call glVertexPointerAt(4, GL_FLOAT, STORM_BYTES, 0)
+    Call glNormalPointerAt(GL_FLOAT, STORM_BYTES, 16)
+    Call glColorPointerAt(4, GL_FLOAT, STORM_BYTES, 28)
+  Else
+    Call glVertexPointer(4, GL_FLOAT, STORM_BYTES, StormData(0))
+    Call glNormalPointer(GL_FLOAT, STORM_BYTES, StormData(4))
+    Call glColorPointer(4, GL_FLOAT, STORM_BYTES, StormData(7))
+  End If
+  For pass = 0 To (Passes - 1)
+    GLUniformFloat StormLocTime, (tm + (pass * 7.31!))
+    Call glDrawArrays(GL_QUADS, 0, (Count * 4))
+  Next
+  If StormBuffer <> 0 Then GLBindBuffer 0
+  Call glDisableClientState(GL_COLOR_ARRAY)
+  Call glDisableClientState(GL_NORMAL_ARRAY)
+  Call glDisableClientState(GL_VERTEX_ARRAY)
+  GLUseProgram 0
+  Call glBindTexture(GL_TEXTURE_2D, 0)
+  Call glDisable(GL_TEXTURE_2D)
+  Call glDisable(GL_BLEND)
+  Call glEnable(GL_CULL_FACE)
+  ClearFPU
 End Sub

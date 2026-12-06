@@ -7,6 +7,7 @@ Begin VB.Form frmMain
    ClientLeft      =   45
    ClientTop       =   390
    ClientWidth     =   6180
+   Icon            =   "frmMain.frx":0000
    LinkTopic       =   "Form1"
    MaxButton       =   0   'False
    MinButton       =   0   'False
@@ -518,6 +519,60 @@ Begin VB.Form frmMain
          Caption         =   "Demo"
       End
    End
+   Begin GPU_Stress.Frame frmDemoLevel
+      Height          =   1095
+      Left            =   45
+      TabIndex        =   40
+      Top             =   4320
+      Width           =   6060
+      _ExtentX        =   10689
+      _ExtentY        =   1931
+      Caption         =   "Demo level"
+      Begin GPU_Stress.RadioButton optLevel
+         Height          =   630
+         Index           =   0
+         Left            =   105
+         TabIndex        =   41
+         Top             =   405
+         Width           =   1095
+         _ExtentX        =   1931
+         _ExtentY        =   1111
+         Caption         =   "Light"
+      End
+      Begin GPU_Stress.RadioButton optLevel
+         Height          =   630
+         Index           =   1
+         Left            =   1260
+         TabIndex        =   42
+         Top             =   405
+         Width           =   1095
+         _ExtentX        =   1931
+         _ExtentY        =   1111
+         Caption         =   "Medium"
+      End
+      Begin GPU_Stress.RadioButton optLevel
+         Height          =   630
+         Index           =   2
+         Left            =   2415
+         TabIndex        =   43
+         Top             =   405
+         Width           =   1095
+         _ExtentX        =   1931
+         _ExtentY        =   1111
+         Caption         =   "Heavy"
+      End
+      Begin GPU_Stress.RadioButton optLevel
+         Height          =   630
+         Index           =   3
+         Left            =   3570
+         TabIndex        =   44
+         Top             =   405
+         Width           =   1095
+         _ExtentX        =   1931
+         _ExtentY        =   1111
+         Caption         =   "Extreme"
+      End
+   End
    Begin GPU_Stress.Frame frmDemo
       Height          =   1695
       Left            =   45
@@ -562,7 +617,7 @@ Begin VB.Form frmMain
       End
       Begin VB.Label lblDemoNote
          BackStyle       =   0  'Transparent
-         Caption         =   "About 75 seconds: three scenes, then the score. Scores compare at the same resolution."
+         Caption         =   "About 75 seconds: three scenes, then the score. Scores compare at the same level and resolution."
          BeginProperty Font
             Name            =   "Consolas"
             Size            =   9
@@ -627,21 +682,33 @@ Dim o_FullScreen As Boolean
 Dim o_UseGDI As Boolean
 Dim o_Mode As Test_Mode
 Dim o_DemoRes As Long
+Dim o_DemoLevel As Long
 Dim o_Preset(TEST_MODE_COUNT - 1) As Load_Preset
 Dim o_Values(LOAD_VALUE_COUNT - 1) As Long
 
 Dim IsMoving As Boolean  'MoveObjects is resizing the window (which calls Form_Resize again).
+Dim IconIdle As StdPicture  'The program's icon (the graphics card), kept while a test shows another.
 
 Friend Sub SetForm()
   SetInitialValues
   Me.Caption = GetApplicationName
   MoveObjects
   Me.Show
+  Set IconIdle = Me.Icon
+  ShowRunningIcon False
   WindowOnTop Me.hWnd, o_OnTop
+End Sub
+
+'The graphics card (A) while idle; the card on fire (D, the render window's icon) while a test runs. Set
+'on the window and on VB's hidden owner window, so the taskbar button and Alt+Tab change too.
+Private Sub ShowRunningIcon(ByVal IsRunning As Boolean)
+  If IsRunning = True Then Set Me.Icon = frmRender.Icon Else Set Me.Icon = IconIdle
+  SetWindowIcons Me.hWnd, Me.Icon.Handle
 End Sub
 
 'Called by frmRender when its window closes, with a line about the run.
 Friend Sub RenderEnded(ResultText As String)
+  ShowRunningIcon False
   cmdStart.Enabled = True
   If ResultText = "" Then Status1.Text = STATUS_READY Else Status1.Text = ResultText
 End Sub
@@ -741,11 +808,17 @@ Private Sub MoveObjects()
   lblDemoNote.Move Px(7), ((optRes(0).Top + optRes(0).Height) + Py(7)), (w - Px(14))
   lblDemoNote.Height = (Me.TextHeight("A") * 2)
   frmDemo.Move frmLoad.Left, frmLoad.Top, w, ((lblDemoNote.Top + lblDemoNote.Height) + Py(10))
+  radioW = ((w - Px(14)) \ DEMO_LEVELS)
+  For i = 0 To (DEMO_LEVELS - 1)
+    optLevel(i).Move (Px(7) + (i * radioW)), Py(27), radioW
+  Next
+  frmDemoLevel.Move frmDemo.Left, ((frmDemo.Top + frmDemo.Height) + Py(7)), w, ((optLevel(0).Top + optLevel(0).Height) + Py(7))
   frmLoad.Visible = (o_Mode <> tmDemo)
   frmDemo.Visible = (o_Mode = tmDemo)
+  frmDemoLevel.Visible = (o_Mode = tmDemo)
   cmdStart.Move 0, 0, Px(180), Py(53)
   If o_Mode = tmDemo Then
-    cmdStart.Move (frmDemo.Left + ((frmDemo.Width - cmdStart.Width) \ 2)), ((frmDemo.Top + frmDemo.Height) + Py(10))
+    cmdStart.Move (frmDemoLevel.Left + ((frmDemoLevel.Width - cmdStart.Width) \ 2)), ((frmDemoLevel.Top + frmDemoLevel.Height) + Py(10))
   Else
     cmdStart.Move (frmLoad.Left + ((frmLoad.Width - cmdStart.Width) \ 2)), ((frmLoad.Top + frmLoad.Height) + Py(10))
   End If
@@ -795,6 +868,7 @@ End Sub
 Private Sub ShowMode()
   If o_Mode = tmDemo Then
     optRes(o_DemoRes).Value = True
+    optLevel(o_DemoLevel).Value = True
     Exit Sub
   End If
   If o_Mode = tm3D Then frmLoad.Caption = "3D load" Else frmLoad.Caption = "2D load"
@@ -810,6 +884,8 @@ Private Sub LoadUISettings()
   If (o_Mode < tm3D) Or (o_Mode > tmDemo) Then o_Mode = tm3D
   o_DemoRes = Val(GetSetting(SETTINGS_APPNAME, SETTINGS_SECTION, SETTINGS_DEMORES, "0"))
   If (o_DemoRes < 0) Or (o_DemoRes >= DEMO_RES_COUNT) Then o_DemoRes = 0
+  o_DemoLevel = Val(GetSetting(SETTINGS_APPNAME, SETTINGS_SECTION, SETTINGS_DEMOLEVEL, "1"))
+  If (o_DemoLevel < 0) Or (o_DemoLevel >= DEMO_LEVELS) Then o_DemoLevel = 1
   For i = 0 To (TEST_MODE_COUNT - 1)
     o_Preset(i) = Val(GetSetting(SETTINGS_APPNAME, SETTINGS_SECTION, SETTINGS_PRESET & i, CStr(lpLight)))
     If (o_Preset(i) < lpLight) Or (o_Preset(i) > lpCustom) Then o_Preset(i) = lpLight
@@ -827,6 +903,7 @@ Private Sub SaveUISettings()
   SaveSetting SETTINGS_APPNAME, SETTINGS_SECTION, SETTINGS_GDI, (chkGDI.Value = vbChecked)
   SaveSetting SETTINGS_APPNAME, SETTINGS_SECTION, SETTINGS_MODE, CStr(o_Mode)
   SaveSetting SETTINGS_APPNAME, SETTINGS_SECTION, SETTINGS_DEMORES, CStr(o_DemoRes)
+  SaveSetting SETTINGS_APPNAME, SETTINGS_SECTION, SETTINGS_DEMOLEVEL, CStr(o_DemoLevel)
   For i = 0 To (TEST_MODE_COUNT - 1)
     SaveSetting SETTINGS_APPNAME, SETTINGS_SECTION, SETTINGS_PRESET & i, CStr(o_Preset(i))
   Next
@@ -866,6 +943,7 @@ Private Function GetLoadSettings() As LOAD_SETTINGS
     .FullScreen = (chkFullScreen.Value = vbChecked)
     If o_Mode = tmDemo Then
       DemoResolution o_DemoRes, .Width, .Height
+      .DemoLevel = o_DemoLevel
       .Duration = 0  'The demo ends by itself.
     End If
   End With
@@ -885,6 +963,7 @@ Private Sub cmdStart_Click()
   cmdStart.Enabled = False
   Status1.Text = STATUS_RUNNING
   frmRender.StartRender s
+  ShowRunningIcon True
 End Sub
 
 'A preset fills in the chosen test's load values; Custom keeps what is there.
@@ -901,6 +980,10 @@ End Sub
 
 Private Sub optRes_Click(Index As Integer)
   o_DemoRes = Index
+End Sub
+
+Private Sub optLevel_Click(Index As Integer)
+  o_DemoLevel = Index
 End Sub
 
 Private Sub optTest_Click(Index As Integer)

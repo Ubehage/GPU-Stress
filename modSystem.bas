@@ -39,6 +39,9 @@ Private Declare Function SetWindowPos Lib "user32.dll" (ByVal hWnd As Long, ByVa
 Private Declare Sub InitCommonControls9x Lib "comctl32" Alias "InitCommonControls" ()
 Private Declare Function InitCommonControlsEx Lib "comctl32" (lpInitCtrls As tagINITCOMMONCONTROLSEX) As Boolean
 
+Private Declare Function SendMessage Lib "user32" Alias "SendMessageA" (ByVal hWnd As Long, ByVal wMsg As Long, ByVal wParam As Long, ByVal lParam As Long) As Long
+Private Declare Function GetWindow Lib "user32" (ByVal hWnd As Long, ByVal wCmd As Long) As Long
+
 Public Declare Function GetCursorPos Lib "user32" (lpPoint As POINTAPI) As Long
 Public Declare Function SetCapture Lib "user32" (ByVal hWnd As Long) As Long
 Public Declare Function ReleaseCapture Lib "user32" () As Long
@@ -55,6 +58,21 @@ Public Sub WindowOnTop(hWnd As Long, OnTop As Boolean)
     wFlags = HWND_NOTOPMOST
   End If
   Call SetWindowPos(hWnd, wFlags, 0&, 0&, 0&, 0&, SWP_SETWINDOWPOS)
+End Sub
+
+'Gives a window and its owner (VB's hidden application window) the icon hIcon, small and large: the title
+'bar, the taskbar button and Alt+Tab all follow it.
+Public Sub SetWindowIcons(ByVal hWnd As Long, ByVal hIcon As Long)
+  Const WM_SETICON As Long = &H80
+  Const GW_OWNER As Long = 4
+  Dim owner As Long
+  Call SendMessage(hWnd, WM_SETICON, 0, hIcon)
+  Call SendMessage(hWnd, WM_SETICON, 1, hIcon)
+  owner = GetWindow(hWnd, GW_OWNER)
+  If owner <> 0 Then
+    Call SendMessage(owner, WM_SETICON, 0, hIcon)
+    Call SendMessage(owner, WM_SETICON, 1, hIcon)
+  End If
 End Sub
 
 Public Function InitCommonControls() As Boolean
