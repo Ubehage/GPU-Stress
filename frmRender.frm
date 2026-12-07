@@ -124,6 +124,7 @@ Dim RectData(7) As Single
 
 'Shows the window and starts the render loop (from a timer, so the caller's event returns first).
 Friend Sub StartRender(NewSettings As LOAD_SETTINGS)
+  ResetRunState
   Settings = NewSettings
   ResultText = "Last run: OpenGL could not be started."
   If Settings.Mode = tmDemo Then
@@ -140,6 +141,36 @@ Friend Sub StartRender(NewSettings As LOAD_SETTINGS)
   Me.Show
   SetWindowIcons Me.hWnd, Me.Icon.Handle
   tmrStart.Enabled = True
+End Sub
+
+'Unload keeps this form's variables (VB's default instance), so each run starts from a clean state here.
+'Without it, the next run kept RampDone = True from the last one and never left START_WORK.
+Private Sub ResetRunState()
+  Running = False
+  IsFullScreen = False  'The window is new: never full screen yet.
+  WindowedStyle = 0
+  WindowedRect.Left = 0: WindowedRect.Top = 0: WindowedRect.Right = 0: WindowedRect.Bottom = 0
+  HasShaderLoops = False
+  HasSpriteShader = False
+  Work = START_WORK
+  RampDone = False
+  GuardHits = 0
+  MaxFrameMs = 0#
+  FrameIndex = 0
+  EffTriangles = 0
+  EffLayers = 0
+  EffLoops = 0
+  EffSprites = 0
+  FrameMs = 0#
+  PeriodFrames = 0
+  ShownFPS = 0#
+  StatStart = 0#
+  StatFrames = 0
+  StatMin = 0#
+  StatMax = 0#
+  StatPeriods = 0
+  HistoryNext = 0
+  HistoryCount = 0
 End Sub
 
 Friend Sub StopRender()
