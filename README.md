@@ -1,4 +1,4 @@
-# GPU-Stress (1.0.2)
+# GPU-Stress (1.0.3)
 
 A small, **100% portable** tool for Windows that puts your graphics card under load, so you can test how
 your PC behaves when the GPU works hard: temperatures, fan noise, power, stability.  
@@ -98,6 +98,9 @@ Keys during a run: **Esc** stops, **F11** switches between window and full scree
 ---
 
 ## Recent changes
+
+(1.0.3):
+- Keeps Windows' common controls library loaded until GPU-Stress has closed, so that closing cannot crash it.
 
 (1.0.2):
 - Fixed: the 3D and 2D loads ran at full strength only once per program start. Every later run stayed at

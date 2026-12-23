@@ -110,6 +110,8 @@ Global ChangedByCode As Boolean  'Set while code changes a control's value, so i
 Global RenderFormLoaded As Boolean  'frmRender is loaded (asking the form itself would load it).
 Global MainFormClosing As Boolean   'frmMain is unloading: frmRender must not call it (that would load it again).
 
+Private Declare Function LoadLibrary Lib "kernel32" Alias "LoadLibraryA" (ByVal lpLibFileName As String) As Long
+
 'Width and height of demo resolution Index (0 = 800x600, 1 = 1280x720, 2 = 1920x1080).
 Public Sub DemoResolution(ByVal Index As Long, w As Long, h As Long)
   Select Case Index
@@ -176,6 +178,9 @@ End Function
 
 
 Sub Main()
+  'The common-controls standard of every PowerTool (VB6.md): keep comctl32.dll loaded until the process ends,
+  'so that it cannot unload while the windows still use it when the program closes. Never freed.
+  Call LoadLibrary("comctl32.dll")
   Call InitCommonControls
   Load frmMain
   frmMain.SetForm

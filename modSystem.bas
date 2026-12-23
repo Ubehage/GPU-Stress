@@ -37,7 +37,7 @@ End Type
 
 Private Declare Function SetWindowPos Lib "user32.dll" (ByVal hWnd As Long, ByVal hWndInsertAfter As Long, ByVal X As Long, ByVal Y As Long, ByVal cX As Long, ByVal cY As Long, ByVal wFlags As Long) As Long
 Private Declare Sub InitCommonControls9x Lib "comctl32" Alias "InitCommonControls" ()
-Private Declare Function InitCommonControlsEx Lib "comctl32" (lpInitCtrls As tagINITCOMMONCONTROLSEX) As Boolean
+Private Declare Function InitCommonControlsEx Lib "comctl32" (lpInitCtrls As tagINITCOMMONCONTROLSEX) As Long
 
 Private Declare Function SendMessage Lib "user32" Alias "SendMessageA" (ByVal hWnd As Long, ByVal wMsg As Long, ByVal wParam As Long, ByVal lParam As Long) As Long
 Private Declare Function GetWindow Lib "user32" (ByVal hWnd As Long, ByVal wCmd As Long) As Long
@@ -82,7 +82,7 @@ Public Function InitCommonControls() As Boolean
     .dwSize = Len(icc)
     .dwICC = ICC_WIN95_CLASSES
   End With
-  InitCommonControls = InitCommonControlsEx(icc)
+  InitCommonControls = (InitCommonControlsEx(icc) <> 0)
 ExitNow:
   On Error GoTo 0
   Exit Function
